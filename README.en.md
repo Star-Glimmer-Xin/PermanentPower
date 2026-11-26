@@ -13,8 +13,8 @@ A Slay the Spire 2 mod: Power cards stay in effect permanently.
 
 Requirements:
 
-- Slay the Spire 2 `0.111.0`
-- [RitsuLib](https://github.com/BAKAOLC/STS2-RitsuLib) `0.5.20` or newer
+- Slay the Spire 2 `0.114.0`
+- [RitsuLib](https://github.com/BAKAOLC/STS2-RitsuLib) `0.6.16` or newer
 
 Drop `PermanentPower.dll` and `PermanentPower.json` into `mods/PermanentPower/` inside your game folder:
 

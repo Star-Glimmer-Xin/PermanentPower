@@ -7,7 +7,9 @@
     <!-- 只有导出 pck 时才需要 GodotExe；纯 C# 构建可使用 /p:RunPckExport=false。 -->
     <GodotExe>PATH_TO_GODOT/MegaDot_v4.5.1-stable_mono_win64.exe</GodotExe>
 
-    <!-- 可选：RitsuLib 本机部署目录，默认是 $(Sts2Dir)/mods/STS2-RitsuLib。 -->
-    <!--<RitsuLibDeployDir>$(Sts2Dir)/mods/STS2-RitsuLib</RitsuLibDeployDir>-->
+    <!-- RitsuLib 实装 bundle 目录：在创意工坊订阅 STS2-RitsuLib 后，指向
+         steamapps/workshop/content/2868840/<该 mod 的工坊 id>。本工程用 bundle 自带的
+         RitsuLib.References.props 作编译参考（0.6.x 起 RitsuLib 拆成多个程序集）。 -->
+    <RitsuLibBundleDir>PATH_TO_STEAM/steamapps/workshop/content/2868840/3747602295</RitsuLibBundleDir>
   </PropertyGroup>
 </Project>

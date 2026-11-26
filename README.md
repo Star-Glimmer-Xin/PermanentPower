@@ -13,8 +13,8 @@
 
 前置要求：
 
-- 《杀戮尖塔 2》`0.111.0`
-- [RitsuLib](https://github.com/BAKAOLC/STS2-RitsuLib) `0.5.20` 或更高版本
+- 《杀戮尖塔 2》`0.114.0`
+- [RitsuLib](https://github.com/BAKAOLC/STS2-RitsuLib) `0.6.16` 或更高版本
 
 把 `PermanentPower.dll` 和 `PermanentPower.json` 放进游戏目录下的 `mods/PermanentPower/`：
 

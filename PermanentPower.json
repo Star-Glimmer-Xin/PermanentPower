@@ -4,16 +4,16 @@
   "pck_name": "PermanentPower",
   "author": "StarGlimmer",
   "description": "能力牌跨战斗永久生效",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "has_pck": false,
   "has_dll": true,
   "affects_gameplay": true,
-  "min_game_version": "0.111.0",
+  "min_game_version": "0.114.0",
   "dependencies": [
     {
       "id": "STS2-RitsuLib",
-      "min_version": "0.5.20",
-      "version": "0.5.20"
+      "min_version": "0.6.16",
+      "version": "0.6.16"
     }
   ]
 }

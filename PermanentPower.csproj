@@ -18,8 +18,11 @@
         <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(Sts2Dir)\data_sts2_windows_x86_64</Sts2DataDir>
         <ModOutputDir>$(Sts2Dir)\mods\$(MSBuildProjectName)\</ModOutputDir>
         <ModPckPath>$(ModOutputDir)$(MSBuildProjectName).pck</ModPckPath>
-        <!-- RitsuLib 构建逻辑部署运行时依赖的目标目录。 -->
-        <RitsuLibDeployDir Condition="'$(RitsuLibDeployDir)' == ''">$(Sts2Dir)\mods\STS2-RitsuLib</RitsuLibDeployDir>
+        <!-- RitsuLib 编译参考取自工坊 bundle（见下方 Import）：0.6.x 起拆成多个程序集，
+             由 bundle 自带的 RitsuLib.References.props 按 compat 分支引入。 -->
+        <RitsuLibBundleDir Condition="'$(RitsuLibBundleDir)' == ''">$(MSBuildProgramFiles32)\Steam\steamapps\workshop\content\2868840\3747602295</RitsuLibBundleDir>
+        <!-- 游戏版本对应的参考分支；游戏升版后改这里（可用分支见 bundle 的 compat 目录）。 -->
+        <RitsuLibReferenceTarget Condition="'$(RitsuLibReferenceTarget)' == ''">0.114.0</RitsuLibReferenceTarget>
         <CopyModOnBuild Condition="'$(CopyModOnBuild)' == ''">true</CopyModOnBuild>
         <!-- 纯代码 mod，不导出 pck。若加入 res:// 资源，删除此行并恢复 manifest 的 has_pck。 -->
         <RunPckExport>false</RunPckExport>
@@ -27,9 +30,12 @@
 
     <ItemGroup>
         <PackageReference Include="Krafs.Publicizer" Version="2.2.1" PrivateAssets="all"/>
-        <!-- 升级时请同步改三处：这里 + manifest 的 min_version + manifest 的 version。 -->
-        <PackageReference Include="STS2.RitsuLib" Version="0.5.20" GeneratePathProperty="true"/>
     </ItemGroup>
+
+    <!-- RitsuLib 编译参考（含 STS2-RitsuLib / .Runtime / .Shared / .Ui / .Settings 五个引用）。
+         版本随工坊 bundle 走，本 manifest 的依赖版本由 SyncManifestDependencies 自动同步。 -->
+    <Import Project="$(RitsuLibBundleDir)\RitsuLib.References.props"
+            Condition="'$(RitsuLibBundleDir)' != '' and Exists('$(RitsuLibBundleDir)\RitsuLib.References.props')"/>
 
     <ItemGroup>
         <!-- 设置页文案。详见 PermanentPowerCode/Localization/ModText.cs。 -->
@@ -73,6 +79,15 @@
         <Error Condition="!Exists('$(Sts2DataDir)\sts2.dll')" Text="Could not find sts2.dll under '$(Sts2DataDir)'. Copy local.props.template to local.props and set Sts2Dir/Sts2DataDir for your local game install."/>
     </Target>
 
+    <!-- RitsuLib 编译参考来自工坊 bundle；缺 bundle 或对应 compat 分支时提前给出可读的报错。 -->
+    <Target Name="ValidateRitsuLibBundle" BeforeTargets="ResolveAssemblyReferences"
+            Condition="'$(DesignTimeBuild)' != 'true'">
+        <Error Condition="'$(RitsuLibBundleDir)' == '' or !Exists('$(RitsuLibBundleDir)\RitsuLib.References.props')"
+               Text="Could not find the RitsuLib bundle under '$(RitsuLibBundleDir)'. Subscribe to STS2-RitsuLib on the Steam Workshop, or set RitsuLibBundleDir in local.props."/>
+        <Error Condition="!Exists('$(RitsuLibBundleDir)\compat\$(RitsuLibReferenceTarget)\STS2-RitsuLib.Runtime.dll')"
+               Text="The RitsuLib bundle has no compat branch '$(RitsuLibReferenceTarget)'. Set RitsuLibReferenceTarget in local.props to one of the branches under '$(RitsuLibBundleDir)\compat'."/>
+    </Target>
+
     <Target Name="CopyMod" AfterTargets="Build" Condition="'$(CopyModOnBuild)' != 'false'">
         <MakeDir Directories="$(ModOutputDir)"/>
         <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModOutputDir)"/>
@@ -85,32 +100,37 @@
         <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="&quot;$(GodotExe)&quot; --headless --path &quot;$(MSBuildProjectDirectory)&quot; --export-pack &quot;$(GodotExportPreset)&quot; &quot;$(ModPckPath)&quot;" EnvironmentVariables="STS2_SKIP_PCK_EXPORT=1"/>
     </Target>
 
+    <!-- 从工坊 bundle 的 mod_manifest.json 读 RitsuLib 版本，同步到本 manifest 的依赖条目：
+         min_version 是游戏实际校验的字段，version 与之一致只是便于人读。升级 RitsuLib 只需更新
+         bundle，两个字段自动跟上。 -->
     <Target Name="SyncManifestDependencies" AfterTargets="Build" BeforeTargets="CopyMod"
-            Condition="'$(DesignTimeBuild)' != 'true' and '$(PkgSTS2_RitsuLib)' != ''">
+            Condition="'$(DesignTimeBuild)' != 'true' and '$(RitsuLibBundleDir)' != '' and Exists('$(RitsuLibBundleDir)\mod_manifest.json')">
         <PropertyGroup>
-            <RitsuLibVersion>$([System.IO.Path]::GetFileName('$(PkgSTS2_RitsuLib)'))</RitsuLibVersion>
             <ManifestFile>$(MSBuildProjectDirectory)\$(MSBuildProjectName).json</ManifestFile>
+            <_RitsuLibManifest>$([System.IO.File]::ReadAllText('$(RitsuLibBundleDir)\mod_manifest.json'))</_RitsuLibManifest>
+            <_RitsuLibVersionPattern>(?s).*?&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;.*</_RitsuLibVersionPattern>
+            <_HasRitsuLibVersion>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_RitsuLibManifest)', '$(_RitsuLibVersionPattern)'))</_HasRitsuLibVersion>
+            <RitsuLibVersion Condition="'$(_HasRitsuLibVersion)' == 'True'">$([System.Text.RegularExpressions.Regex]::Replace('$(_RitsuLibManifest)', '$(_RitsuLibVersionPattern)', '$1'))</RitsuLibVersion>
         </PropertyGroup>
+        <Error Condition="'$(_HasRitsuLibVersion)' != 'True' or '$(RitsuLibVersion)' == ''"
+               Text="Could not read version from '$(RitsuLibBundleDir)\mod_manifest.json'."/>
         <PropertyGroup>
             <_Json>$([System.IO.File]::ReadAllText('$(ManifestFile)'))</_Json>
-            <_VersionSearchPattern>(?s)&quot;id&quot;\s*:\s*&quot;STS2-RitsuLib&quot;.*?&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;</_VersionSearchPattern>
-            <_VersionExtractPattern>(?s).*?&quot;id&quot;\s*:\s*&quot;STS2-RitsuLib&quot;.*?&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;.*</_VersionExtractPattern>
-            <_HasRitsuLibVersion>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_Json)', '$(_VersionSearchPattern)'))</_HasRitsuLibVersion>
-            <_CurrentRitsuLibVersion Condition="'$(_HasRitsuLibVersion)' == 'True'">$([System.Text.RegularExpressions.Regex]::Replace('$(_Json)', '$(_VersionExtractPattern)', '$1'))</_CurrentRitsuLibVersion>
-            <_ManifestNeedsUpdate>false</_ManifestNeedsUpdate>
-            <_ManifestNeedsUpdate Condition="'$(_CurrentRitsuLibVersion)' != '' and '$(_CurrentRitsuLibVersion)' != '$(RitsuLibVersion)'">true</_ManifestNeedsUpdate>
+            <_MinVersionPattern>(?s)(&quot;id&quot;\s*:\s*&quot;STS2-RitsuLib&quot;.*?&quot;min_version&quot;\s*:\s*&quot;)[^&quot;]+(&quot;)</_MinVersionPattern>
+            <_VersionPattern>(?s)(&quot;id&quot;\s*:\s*&quot;STS2-RitsuLib&quot;.*?&quot;version&quot;\s*:\s*&quot;)[^&quot;]+(&quot;)</_VersionPattern>
+            <_HasDependency>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_Json)', '$(_VersionPattern)'))</_HasDependency>
+            <_MinVersionReplacement>${1}$(RitsuLibVersion)${2}</_MinVersionReplacement>
+            <_VersionReplacement>${1}$(RitsuLibVersion)${2}</_VersionReplacement>
+            <_UpdatedWithMinVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(_Json)', '$(_MinVersionPattern)', '$(_MinVersionReplacement)'))</_UpdatedWithMinVersion>
+            <_Updated>$([System.Text.RegularExpressions.Regex]::Replace('$(_UpdatedWithMinVersion)', '$(_VersionPattern)', '$(_VersionReplacement)'))</_Updated>
+            <_ManifestNeedsUpdate Condition="'$(_Updated)' != '$(_Json)'">true</_ManifestNeedsUpdate>
         </PropertyGroup>
-        <Error Condition="'$(_HasRitsuLibVersion)' != 'True'"
-               Text="Could not find dependencies[STS2-RitsuLib].version in '$(ManifestFile)'."/>
+        <Error Condition="'$(_HasDependency)' != 'True'"
+               Text="Could not find dependencies[STS2-RitsuLib] in '$(ManifestFile)'."/>
         <Message Importance="High" Condition="'$(_ManifestNeedsUpdate)' == 'true'"
-                 Text="Sync STS2-RitsuLib manifest dependency: $(_CurrentRitsuLibVersion) -> $(RitsuLibVersion)"/>
+                 Text="Sync STS2-RitsuLib manifest dependency (min_version/version): -> $(RitsuLibVersion)"/>
         <Message Importance="Low" Condition="'$(_ManifestNeedsUpdate)' != 'true'"
                  Text="STS2-RitsuLib manifest dependency already matches $(RitsuLibVersion)."/>
-        <PropertyGroup Condition="'$(_ManifestNeedsUpdate)' == 'true'">
-            <_Pattern>(?s)(&quot;STS2-RitsuLib&quot;.*?&quot;version&quot;\s*:\s*&quot;)[^&quot;]+(&quot;)</_Pattern>
-            <_Replacement>${1}$(RitsuLibVersion)${2}</_Replacement>
-            <_Updated>$([System.Text.RegularExpressions.Regex]::Replace('$(_Json)', '$(_Pattern)', '$(_Replacement)'))</_Updated>
-        </PropertyGroup>
         <ItemGroup Condition="'$(_ManifestNeedsUpdate)' == 'true'">
             <_Lines Include="$([System.Text.RegularExpressions.Regex]::Split('$(_Updated)', '\\r?\\n'))" />
         </ItemGroup>
